@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>스마트폰 자판 연습</title>
+  <!-- Tailwind CSS 로드 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 가독성 좋은 한글 웹폰트(Pretendard) 로드 -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* 스마트폰 외곽 프레임 (PC/태블릿에서도 실제 폰 화면처럼 보이도록) */
+    .phone-frame {
+      width: 100%;
+      max-width: 430px;
+      height: 100dvh;
+      max-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background-color: #f1f5f9;
+      position: relative;
+      overflow: hidden;
+    }
+    @media (min-width: 500px) {
+      .phone-frame {
+        height: 94dvh;
+        max-height: 820px;
+        border-radius: 36px;
+        border: 8px solid #1e293b;
+        box-shadow: 0 25px 60px -12px rgba(15, 23, 42, 0.35);
+      }
+    }
+
+    /* 글자 상태 색상 */
+    .char-correct {
+      color: #059669;
+    }
+    .char-wrong {
+      color: #dc2626;
+      background-color: #fee2e2;
+      border-radius: 6px;
+      text-decoration: underline wavy #dc2626;
+    }
+    .char-pending {
+      color: #94a3b8;
+    }
+    .char-current {
+      color: #0f172a;
+      background-color: #fef08a;
+      border-radius: 6px;
+      border-bottom: 3px solid #eab308;
+    }
+
+    /* 가상 자판 키 버튼 스타일 */
+    .kb-key {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      background-color: #ffffff;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 1.15rem;
+      height: 46px;
+      box-shadow: 0 2px 0 rgba(15, 23, 42, 0.18);
+      transition: transform 0.06s ease, background-color 0.1s ease;
+      cursor: pointer;
+    }
+    .kb-key:active {
+      transform: translateY(2px) scale(0.96);
+      background-color: #e2e8f0;
+      box-shadow: none;
+    }
+    .kb-key-func {
+      background-color: #cbd5e1;
+      color: #1e293b;
+      font-size: 1rem;
+    }
+    .kb-key-active {
+      background-color: #4f46e5 !important;
+      color: #ffffff !important;
+    }
+
+    /* 1단계 안내: 지금 눌러야 할 키 강조 애니메이션 */
+    @keyframes keyPulse {
+      0%, 100% {
+        background-color: #fde047;
+        color: #0f172a;
+        box-shadow: 0 0 0 3px #f59e0b, 0 2px 0 rgba(15, 23, 42, 0.2);
+      }
+      50% {
+        background-color: #fef08a;
+        color: #0f172a;
+        box-shadow: 0 0 0 5px #f59e0b, 0 2px 0 rgba(15, 23, 42, 0.2);
+      }
+    }
+    .kb-key-guide {
+      animation: keyPulse 1s infinite ease-in-out;
+      z-index: 5;
+    }
+
+    /* 팝업 애니메이션 */
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-200 min-h-screen flex items-center justify-center sm:p-4">
+
+  <!-- 스마트폰 화면 프레임 -->
+  <div class="phone-frame">
+
+    <!-- 상단 상태 표시줄 (스마트폰 느낌 연출) -->
+    <div class="bg-slate-900 text-white px-5 py-2 flex items-center justify-between text-xs font-semibold shrink-0">
+      <span id="clockText">12:00</span>
+      <div class="w-16 h-4 bg-black rounded-full mx-auto hidden sm:block"></div>
+      <div class="flex items-center gap-1.5">
+        <span>5G</span>
+        <span class="tracking-tighter">100% 🔋</span>
+      </div>
+    </div>
+
+    <!-- 앱 헤더 -->
+    <header class="bg-white px-4 py-2.5 flex items-center justify-between border-b border-slate-200 shrink-0">
+      <div class="flex items-center gap-1.5">
+        <span class="text-xl">📱</span>
+        <h1 class="text-base font-extrabold text-slate-800 tracking-tight">스마트폰 자판 연습</h1>
+      </div>
+      <!-- 글자 크기 조절 -->
+      <div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg">
+        <button id="fontDownBtn" type="button" class="px-2.5 py-1 rounded-md bg-white text-slate-700 font-bold text-xs shadow-sm active:scale-95">가-</button>
+        <button id="fontUpBtn" type="button" class="px-2.5 py-1 rounded-md bg-white text-slate-700 font-bold text-sm shadow-sm active:scale-95">가+</button>
+      </div>
+    </header>
+
+    <!-- 자판 종류 선택 바 (두벌식 쿼티 / 천지인) -->
+    <div class="bg-slate-50 px-2.5 py-1.5 border-b border-slate-200 flex items-center gap-2 shrink-0">
+      <span class="text-xs font-bold text-slate-500 whitespace-nowrap">자판 선택</span>
+      <div class="grid grid-cols-2 gap-1.5 flex-1">
+        <button type="button" data-kb="qwerty" class="kb-type-btn py-1.5 px-2 rounded-lg text-xs font-extrabold transition bg-slate-800 text-white shadow-sm">
+          두벌식 (쿼티)
+        </button>
+        <button type="button" data-kb="cheonjiin" class="kb-type-btn py-1.5 px-2 rounded-lg text-xs font-extrabold transition bg-white text-slate-600 border border-slate-200">
+          천지인 (10키)
+        </button>
+      </div>
+    </div>
+
+    <!-- 3단계 선택 탭 -->
+    <nav class="grid grid-cols-3 gap-1.5 p-2.5 bg-white border-b border-slate-200 shrink-0" aria-label="단계 선택">
+      <button data-mode="basic" class="mode-btn py-2 px-1 rounded-xl font-extrabold text-xs sm:text-sm transition border-2 bg-indigo-600 text-white border-indigo-600 leading-tight">
+        1단계<br/><span class="text-[11px] font-semibold opacity-95">자음·모음·기호</span>
+      </button>
+      <button data-mode="word" class="mode-btn py-2 px-1 rounded-xl font-extrabold text-xs sm:text-sm transition border-2 bg-slate-50 text-slate-700 border-slate-200 leading-tight">
+        2단계<br/><span class="text-[11px] font-semibold text-slate-500">낱말 연습</span>
+      </button>
+      <button data-mode="sentence" class="mode-btn py-2 px-1 rounded-xl font-extrabold text-xs sm:text-sm transition border-2 bg-slate-50 text-slate-700 border-slate-200 leading-tight">
+        3단계<br/><span class="text-[11px] font-semibold text-slate-500">문장 연습</span>
+      </button>
+    </nav>
+
+    <!-- 중앙 연습 영역 (한 화면에 모두 표시) -->
+    <main class="flex-1 flex flex-col justify-between p-2 gap-1.5 overflow-hidden min-h-0">
+
+      <!-- 상단 점수판 & 진행 바 -->
+      <div class="flex flex-col gap-1 shrink-0">
+        <div class="grid grid-cols-3 gap-1.5 bg-white rounded-xl px-2 py-1.5 shadow-sm border border-slate-200 text-center">
+          <div>
+            <p class="text-[10px] font-semibold text-slate-400">속도</p>
+            <p id="statCpm" class="text-base font-extrabold text-indigo-600 tabular-nums leading-tight">0</p>
+          </div>
+          <div class="border-x border-slate-100">
+            <p class="text-[10px] font-semibold text-slate-400">정확도</p>
+            <p id="statAcc" class="text-base font-extrabold text-emerald-600 tabular-nums leading-tight">100%</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-semibold text-slate-400">진행</p>
+            <p id="statProgress" class="text-base font-extrabold text-slate-800 tabular-nums leading-tight">1/10</p>
+          </div>
+        </div>
+        <div class="w-full h-1.5 bg-slate-300 rounded-full overflow-hidden">
+          <div id="progressBar" class="h-full bg-indigo-500 transition-all duration-300 rounded-full" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- 제시문 카드 -->
+      <section class="bg-white rounded-2xl p-2.5 shadow-sm border-2 border-indigo-100 flex-1 flex flex-col items-center justify-center relative min-h-[78px]">
+        <span id="guideBadge" class="absolute top-1.5 left-2.5 text-sm sm:text-base font-extrabold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+          노란색 자판을 누르세요
+        </span>
+        <div id="targetDisplay" class="font-extrabold text-center tracking-wide leading-snug break-keep mt-6">
+          <!-- JS 렌더링 -->
+        </div>
+      </section>
+
+      <!-- 입력 확인창 (화면 키보드로 입력된 글자 표시) -->
+      <section class="flex flex-col gap-1.5 shrink-0">
+        <div
+          id="inputDisplay"
+          class="w-full min-h-[48px] bg-white border-[3px] border-indigo-400 rounded-xl px-3 py-1.5 flex items-center justify-center text-center font-extrabold text-slate-900 shadow-inner break-all"
+        >
+          <span class="text-slate-300 text-base font-semibold">아래 자판을 눌러 입력하세요</span>
+        </div>
+
+        <!-- 보조 버튼 줄 -->
+        <div class="grid grid-cols-2 gap-1.5">
+          <button id="skipBtn" type="button" class="py-1.5 rounded-xl bg-slate-200 active:bg-slate-300 text-slate-800 font-bold text-xs">
+            다음 문제 →
+          </button>
+          <button id="resetBtn" type="button" class="py-1.5 rounded-xl bg-rose-100 active:bg-rose-200 text-rose-700 font-bold text-xs">
+            처음부터 ↻
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 하단 내장 스마트폰 가상 자판 (두벌식 한글 + 특수문자) -->
+    <section id="virtualKeyboard" class="bg-slate-200 px-1.5 pt-1.5 pb-2.5 border-t border-slate-300 shrink-0 flex flex-col gap-1">
+      <!-- 자바스크립트로 4줄 키보드 동적 렌더링 -->
+    </section>
+
+    <!-- 완료 결과 모달 -->
+    <div id="resultModal" class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-5 z-50">
+      <div class="bg-white rounded-3xl w-full p-6 shadow-2xl text-center animate-pop">
+        <div class="text-5xl mb-2">🎉</div>
+        <h2 id="modalTitle" class="text-2xl font-extrabold text-slate-800 mb-1">연습 완료!</h2>
+        <p class="text-slate-500 font-medium text-sm mb-5">정말 잘하셨어요. 결과입니다.</p>
+
+        <div class="grid grid-cols-2 gap-3 mb-5">
+          <div class="bg-indigo-50 rounded-2xl p-3">
+            <p class="text-xs font-bold text-indigo-500 mb-0.5">평균 속도</p>
+            <p id="finalCpm" class="text-2xl font-extrabold text-indigo-700">0</p>
+          </div>
+          <div class="bg-emerald-50 rounded-2xl p-3">
+            <p class="text-xs font-bold text-emerald-600 mb-0.5">최종 정확도</p>
+            <p id="finalAcc" class="text-2xl font-extrabold text-emerald-700">100%</p>
+          </div>
+        </div>
+
+        <button id="modalRestartBtn" type="button" class="w-full py-3.5 rounded-2xl bg-indigo-600 active:bg-indigo-700 text-white font-bold text-lg shadow-lg">
+          한 번 더 연습하기
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /**
+     * ------------------------------------------------------------
+     * 1. 한글 두벌식 자모 조합기 (외부 라이브러리 없이 순수 JS 구현)
+     * ------------------------------------------------------------
+     */
+    const CHO = ['ㄱ','ㄲ','ㄴ','ㄷ','ㄸ','ㄹ','ㅁ','ㅂ','ㅃ','ㅅ','ㅆ','ㅇ','ㅈ','ㅉ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+    const JUNG = ['ㅏ','ㅐ','ㅑ','ㅒ','ㅓ','ㅔ','ㅕ','ㅖ','ㅗ','ㅘ','ㅙ','ㅚ','ㅛ','ㅜ','ㅝ','ㅞ','ㅟ','ㅠ','ㅡ','ㅢ','ㅣ'];
+    const JONG = ['','ㄱ','ㄲ','ㄳ','ㄴ','ㄵ','ㄶ','ㄷ','ㄹ','ㄺ','ㄻ','ㄼ','ㄽ','ㄾ','ㄿ','ㅀ','ㅁ','ㅂ','ㅄ','ㅅ','ㅆ','ㅇ','ㅈ','ㅊ','ㅋ','ㅌ','ㅍ','ㅎ'];
+
+    const COMBINE_JUNG = {
+      'ㅗㅏ': 'ㅘ', 'ㅗㅐ': 'ㅙ', 'ㅗㅣ': 'ㅚ',
+      'ㅜㅓ': 'ㅝ', 'ㅜㅔ': 'ㅞ', 'ㅜㅣ': 'ㅟ',
+      'ㅡㅣ': 'ㅢ'
+    };
+    const COMBINE_JONG = {
+      'ㄱㅅ': 'ㄳ', 'ㄴㅈ': 'ㄵ', 'ㄴㅎ': 'ㄶ',
+      'ㄹㄱ': 'ㄺ', 'ㄹㅁ': 'ㄻ', 'ㄹㅂ': 'ㄼ', 'ㄹㅅ': 'ㄽ', 'ㄹㅌ': 'ㄾ', 'ㄹㅍ': 'ㄿ', 'ㄹㅎ': 'ㅀ',
+      'ㅂㅅ': 'ㅄ'
+    };
+    const SPLIT_JONG = {
+      'ㄳ': ['ㄱ','ㅅ'], 'ㄵ': ['ㄴ','ㅈ'], 'ㄶ': ['ㄴ','ㅎ'],
+      'ㄺ': ['ㄹ','ㄱ'], 'ㄻ': ['ㄹ','ㅁ'], 'ㄼ': ['ㄹ','ㅂ'], 'ㄽ': ['ㄹ','ㅅ'], 'ㄾ': ['ㄹ','ㅌ'], 'ㄿ': ['ㄹ','ㅍ'], 'ㅀ': ['ㄹ','ㅎ'],
+      'ㅄ': ['ㅂ','ㅅ']
+    };
+
+    const isConsonant = (ch) => CHO.includes(ch);
+    const isVowel = (ch) => JUNG.includes(ch);
+
+    /**
+     * 입력된 자모/문자 배열(jamoBuffer)을 완성된 한글 문자열로 조합
+     */
+    function composeHangul(chars) {
+      let result = '';
+      let cho = -1, jung = -1, jong = 0;
+
+      const flush = () => {
+        if (cho !== -1 && jung !== -1) {
+          result += String.fromCharCode(0xAC00 + (cho * 21 + jung) * 28 + jong);
+        } else if (cho !== -1) {
+          result += CHO[cho];
+        } else if (jung !== -1) {
+          result += JUNG[jung];
+        }
+        cho = -1; jung = -1; jong = 0;
+      };
+
+      for (let i = 0; i < chars.length; i++) {
+        const ch = chars[i];
+
+        if (isConsonant(ch)) {
+          if (cho === -1) {
+            if (jung !== -1) flush();
+            cho = CHO.indexOf(ch);
+          } else if (jung === -1) {
+            flush();
+            cho = CHO.indexOf(ch);
+          } else if (jong === 0) {
+            const jIdx = JONG.indexOf(ch);
+            if (jIdx !== -1) {
+              jong = jIdx;
+            } else {
+              flush();
+              cho = CHO.indexOf(ch);
+            }
+          } else {
+            const combined = COMBINE_JONG[JONG[jong] + ch];
+            if (combined) {
+              jong = JONG.indexOf(combined);
+            } else {
+              flush();
+              cho = CHO.indexOf(ch);
+            }
+          }
+        } else if (isVowel(ch)) {
+          if (cho === -1) {
+            if (jung === -1) {
+              jung = JUNG.indexOf(ch);
+            } else {
+              const combined = COMBINE_JUNG[JUNG[jung] + ch];
+              if (combined) {
+                jung = JUNG.indexOf(combined);
+              } else {
+                flush();
+                jung = JUNG.indexOf(ch);
+              }
+            }
+          } else if (jung === -1) {
+            jung = JUNG.indexOf(ch);
+          } else if (jong === 0) {
+            const combined = COMBINE_JUNG[JUNG[jung] + ch];
+            if (combined) {
+              jung = JUNG.indexOf(combined);
+            } else {
+              flush();
+              jung = JUNG.indexOf(ch);
+            }
+          } else {
+            // 종성이 있는 상태에서 모음이 오면 종성을 다음 글자 초성으로 이동
+            const currJong = JONG[jong];
+            if (SPLIT_JONG[currJong]) {
+              const [first, second] = SPLIT_JONG[currJong];
+              jong = JONG.indexOf(first);
+              flush();
+              cho = CHO.indexOf(second);
+              jung = JUNG.indexOf(ch);
+            } else {
+              jong = 0;
+              flush();
+              cho = CHO.indexOf(currJong);
+              jung = JUNG.indexOf(ch);
+            }
+          }
+        } else {
+          // 공백, 숫자, 특수문자
+          flush();
+          result += ch;
+        }
+      }
+      flush();
+      return result;
+    }
+
+    /**
+     * ------------------------------------------------------------
+     * 2. 연습 데이터 (1단계: 자음/모음/특수문자, 2단계: 낱말, 3단계: 문장)
+     * ------------------------------------------------------------
+     */
+    const PRACTICE_DATA = {
+      basic: [
+        "ㄱ", "ㄴ", "ㄷ", "ㄹ", "ㅁ",
+        "ㅂ", "ㅅ", "ㅇ", "ㅈ", "ㅎ",
+        "ㅏ", "ㅓ", "ㅗ", "ㅜ", "ㅡ", "ㅣ",
+        "ㄲ", "ㄸ", "ㅃ", "ㅆ", "ㅉ",
+        "!", "?", "@", "#", "~", "."
+      ],
+      word: [
+        "안녕", "감사", "사랑", "건강", "행복",
+        "가방", "사과", "바나나", "커피", "우유",
+        "하늘", "바다", "가족", "친구", "노래",
+        "스마트폰", "대한민국", "오늘도"
+      ],
+      sentence: [
+        "안녕하세요!",
+        "감사합니다.",
+        "좋은 하루 되세요!",
+        "건강이 최고입니다.",
+        "따뜻한 물 드세요.",
+        "천천히 연습해 봐요.",
+        "오늘 날씨 좋네요~",
+        "맛있는 식사 하세요!",
+        "언제나 응원합니다.",
+        "행복한 하루 보내요!"
+      ]
+    };
+
+    const QUESTIONS_PER_SESSION = 10;
+
+    /**
+     * ------------------------------------------------------------
+     * 3. 스마트폰 자판 레이아웃 정의
+     * ------------------------------------------------------------
+     */
+    const KB_KO = [
+      ['ㅂ','ㅈ','ㄷ','ㄱ','ㅅ','ㅛ','ㅕ','ㅑ','ㅐ','ㅔ'],
+      ['ㅁ','ㄴ','ㅇ','ㄹ','ㅎ','ㅗ','ㅓ','ㅏ','ㅣ'],
+      ['SHIFT','ㅋ','ㅌ','ㅊ','ㅍ','ㅠ','ㅜ','ㅡ','BACK'],
+      ['SYM','SPACE','ENTER']
+    ];
+    const KB_KO_SHIFT = [
+      ['ㅃ','ㅉ','ㄸ','ㄲ','ㅆ','ㅛ','ㅕ','ㅑ','ㅒ','ㅖ'],
+      ['ㅁ','ㄴ','ㅇ','ㄹ','ㅎ','ㅗ','ㅓ','ㅏ','ㅣ'],
+      ['SHIFT','ㅋ','ㅌ','ㅊ','ㅍ','ㅠ','ㅜ','ㅡ','BACK'],
+      ['SYM','SPACE','ENTER']
+    ];
+    const KB_SYM = [
+      ['1','2','3','4','5','6','7','8','9','0'],
+      ['!','@','#','$','%','^','&','*','(',')'],
+      ['SYM2','-','+','=','~','?','/','.', 'BACK'],
+      ['KO','SPACE','ENTER']
+    ];
+
+    const SHIFT_CHARS = new Set(['ㅃ','ㅉ','ㄸ','ㄲ','ㅆ','ㅒ','ㅖ']);
+    const SYM_CHARS = new Set(['1','2','3','4','5','6','7','8','9','0','!','@','#','$','%','^','&','*','(',')','-','+','=','~','?','/','.']);
+    const CJ_BASIC_PUNCT = new Set(['.', ',', '?', '!']);
+
+    /**
+     * 천지인(10키) 레이아웃 및 자음/모음 순환·조합 테이블
+     */
+    const KB_CHEONJIIN = [
+      ['ㅣ', '·', 'ㅡ', 'BACK'],
+      ['ㄱㅋ', 'ㄴㄹ', 'ㄷㅌ', 'ENTER'],
+      ['ㅂㅍ', 'ㅅㅎ', 'ㅈㅊ', '.,?!'],
+      ['SYM', 'KO_EN', 'ㅇㅁ', 'SPACE', 'HANJA']
+    ];
+    const CJ_NUM_LABELS = {
+      'ㅣ': '1', '·': '2', 'ㅡ': '3',
+      'ㄱㅋ': '4', 'ㄴㄹ': '5', 'ㄷㅌ': '6',
+      'ㅂㅍ': '7', 'ㅅㅎ': '8', 'ㅈㅊ': '9',
+      'ㅇㅁ': '0'
+    };
+    const CJ_CYCLE = {
+      'ㄱㅋ': ['ㄱ', 'ㅋ', 'ㄲ'],
+      'ㄴㄹ': ['ㄴ', 'ㄹ'],
+      'ㄷㅌ': ['ㄷ', 'ㅌ', 'ㄸ'],
+      'ㅂㅍ': ['ㅂ', 'ㅍ', 'ㅃ'],
+      'ㅅㅎ': ['ㅅ', 'ㅎ', 'ㅆ'],
+      'ㅈㅊ': ['ㅈ', 'ㅊ', 'ㅉ'],
+      'ㅇㅁ': ['ㅇ', 'ㅁ'],
+      '.,?!': ['.', ',', '?', '!']
+    };
+    const CJ_CHAR_TO_KEY = {
+      'ㄱ':'ㄱㅋ', 'ㅋ':'ㄱㅋ', 'ㄲ':'ㄱㅋ',
+      'ㄴ':'ㄴㄹ', 'ㄹ':'ㄴㄹ',
+      'ㄷ':'ㄷㅌ', 'ㅌ':'ㄷㅌ', 'ㄸ':'ㄷㅌ',
+      'ㅂ':'ㅂㅍ', 'ㅍ':'ㅂㅍ', 'ㅃ':'ㅂㅍ',
+      'ㅅ':'ㅅㅎ', 'ㅎ':'ㅅㅎ', 'ㅆ':'ㅅㅎ',
+      'ㅈ':'ㅈㅊ', 'ㅊ':'ㅈㅊ', 'ㅉ':'ㅈㅊ',
+      'ㅇ':'ㅇㅁ', 'ㅁ':'ㅇㅁ',
+      '.':'.,?!', ',':'.,?!', '?':'.,?!', '!':'.,?!',
+      'ㅣ':'ㅣ', 'ㅡ':'ㅡ', 'ㅏ':'ㅣ', 'ㅓ':'·', 'ㅗ':'·', 'ㅜ':'ㅡ',
+      'ㅑ':'ㅣ', 'ㅕ':'·', 'ㅛ':'·', 'ㅠ':'ㅡ', 'ㅐ':'ㅣ', 'ㅔ':'·', 'ㅒ':'ㅣ', 'ㅖ':'·', 'ㅚ':'·', 'ㅟ':'ㅡ', 'ㅢ':'ㅡ'
+    };
+    const CJ_VOWEL_COMBINE = {
+      'ㅣ·':'ㅏ', 'ㅏ·':'ㅑ',
+      '··':'··',
+      '·ㅣ':'ㅓ', '··ㅣ':'ㅕ',
+      '·ㅡ':'ㅗ', '··ㅡ':'ㅛ',
+      'ㅡ·':'ㅜ', 'ㅜ·':'ㅠ',
+      'ㅏㅣ':'ㅐ', 'ㅑㅣ':'ㅒ', 'ㅓㅣ':'ㅔ', 'ㅕㅣ':'ㅖ',
+      'ㅗㅣ':'ㅚ', 'ㅚ·':'ㅘ', 'ㅘㅣ':'ㅙ',
+      'ㅜㅣ':'ㅟ', 'ㅟ·':'ㅝ', 'ㅝㅣ':'ㅞ',
+      'ㅡㅣ':'ㅢ'
+    };
+
+    // 앱 상태
+    let currentMode = 'basic';
+    let currentKbType = 'qwerty'; // 'qwerty' | 'cheonjiin'
+    let lastCjKey = null;
+    let lastCjTime = 0;
+    let questionList = [];
+    let currentIndex = 0;
+    let inputBuffer = []; // 자모/문자 단위 버퍼
+    let isShift = false;
+    let isSymbolMode = false;
+    let startTime = null;
+    let totalTypedCount = 0;
+    let totalCorrectCount = 0;
+    let currentFontSize = 36;
+    let isTransitioning = false;
+
+    // DOM 참조
+    const virtualKeyboard = document.getElementById('virtualKeyboard');
+    const targetDisplay = document.getElementById('targetDisplay');
+    const inputDisplay = document.getElementById('inputDisplay');
+    const guideBadge = document.getElementById('guideBadge');
+    const statCpm = document.getElementById('statCpm');
+    const statAcc = document.getElementById('statAcc');
+    const statProgress = document.getElementById('statProgress');
+    const progressBar = document.getElementById('progressBar');
+    const skipBtn = document.getElementById('skipBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const fontUpBtn = document.getElementById('fontUpBtn');
+    const fontDownBtn = document.getElementById('fontDownBtn');
+    const resultModal = document.getElementById('resultModal');
+    const finalCpm = document.getElementById('finalCpm');
+    const finalAcc = document.getElementById('finalAcc');
+    const modalRestartBtn = document.getElementById('modalRestartBtn');
+    const modeButtons = document.querySelectorAll('.mode-btn');
+    const kbTypeButtons = document.querySelectorAll('.kb-type-btn');
+    const clockText = document.getElementById('clockText');
+
+    // 시계 업데이트
+    function updateClock() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      clockText.textContent = `${hh}:${mm}`;
+    }
+
+    function shuffleArray(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    /**
+     * 1단계에서 현재 눌러야 할 키(가이드) 계산
+     */
+    function getGuideKeyForBasic() {
+      if (currentMode !== 'basic') return null;
+      const target = questionList[currentIndex] || '';
+      const lastChar = inputBuffer.length > 0 ? inputBuffer[inputBuffer.length - 1] : '';
+      // 천지인 모드 우선 처리 (.,?!는 오른쪽 키, 나머지 기호는 !#1 및 자음/모음/쌍자음 모두 정확하게 안내)
+      if (currentKbType === 'cheonjiin') {
+        if (isSymbolMode) {
+          return SYM_CHARS.has(target) ? target : 'KO';
+        }
+        // 1) .,?! 는 오른쪽 '.,?!' 키로 안내
+        if (CJ_BASIC_PUNCT.has(target)) {
+          if (lastChar && !CJ_BASIC_PUNCT.has(lastChar)) return 'BACK';
+          return '.,?!';
+        }
+        // 2) 그 외 특수문자(@, #, ~ 등)는 왼쪽 한/영 옆의 !#1 (SYM) 버튼으로 안내
+        if (SYM_CHARS.has(target)) {
+          return 'SYM';
+        }
+        // 3) 모음 조합 (ㅏ, ㅓ, ㅗ, ㅜ)
+        const vowelSteps = {
+          'ㅏ': ['ㅣ', '·'],
+          'ㅓ': ['·', 'ㅣ'],
+          'ㅗ': ['·', 'ㅡ'],
+          'ㅜ': ['ㅡ', '·']
+        };
+        if (vowelSteps[target]) {
+          const [first, second] = vowelSteps[target];
+          if (!lastChar) return first;
+          if (lastChar === first) return second;
+          return 'BACK';
+        }
+        // 4) 단일 모음 (ㅣ, ㅡ)
+        if (target === 'ㅣ' || target === 'ㅡ') {
+          return lastChar ? 'BACK' : target;
+        }
+        // 5) 자음/쌍자음 순환 키 (ㄱㅋ, ㄴㄹ, ㄷㅌ, ㅂㅍ, ㅅㅎ, ㅈㅊ, ㅇㅁ)
+        const targetKey = CJ_CHAR_TO_KEY[target];
+        if (targetKey && CJ_CYCLE[targetKey]) {
+          if (lastChar && !CJ_CYCLE[targetKey].includes(lastChar)) return 'BACK';
+          return targetKey;
+        }
+        return targetKey || null;
+      }
+
+      // 두벌식 모드
+      if (SYM_CHARS.has(target)) {
+        return isSymbolMode ? target : 'SYM';
+      }
+      if (isSymbolMode) return 'KO';
+      if (SHIFT_CHARS.has(target) && !isShift) return 'SHIFT';
+      return target;
+    }
+
+    /**
+     * 천지인 1단계에서 몇 번 눌러야 하는지 안내 문구 생성
+     */
+    function getBasicGuideText() {
+      const target = questionList[currentIndex] || '';
+      if (currentKbType !== 'cheonjiin' || !target || isSymbolMode) {
+        return '노란색 자판을 누르세요';
+      }
+      if (!CJ_BASIC_PUNCT.has(target) && SYM_CHARS.has(target)) {
+        return "왼쪽 '!#1' 키를 누르세요";
+      }
+      const guideKey = getGuideKeyForBasic();
+      if (guideKey === 'BACK') {
+        return '지우기(⌫) 키를 누르세요';
+      }
+      const key = CJ_CHAR_TO_KEY[target];
+      if (key && CJ_CYCLE[key]) {
+        const seq = CJ_CYCLE[key];
+        const targetIdx = seq.indexOf(target);
+        if (targetIdx !== -1) {
+          const lastChar = inputBuffer.length > 0 ? inputBuffer[inputBuffer.length - 1] : '';
+          const currIdx = seq.indexOf(lastChar);
+          if (currIdx !== -1 && currIdx < targetIdx) {
+            return `'${key}' 키를 ${targetIdx - currIdx}번 더 누르세요`;
+          }
+          return `'${key}' 키를 ${targetIdx + 1}번 누르세요`;
+        }
+      }
+      const vowelHint = {
+        'ㅏ': 'ㅣ → · 순서로 누르세요',
+        'ㅓ': '· → ㅣ 순서로 누르세요',
+        'ㅗ': '· → ㅡ 순서로 누르세요',
+        'ㅜ': 'ㅡ → · 순서로 누르세요'
+      };
+      if (vowelHint[target]) return vowelHint[target];
+      return '노란색 자판을 누르세요';
+    }
+
+    /**
+     * 내장 스마트폰 자판 렌더링 (두벌식 쿼티 / 천지인)
+     */
+    function renderKeyboard() {
+      let layout;
+      if (isSymbolMode) {
+        layout = KB_SYM;
+      } else if (currentKbType === 'cheonjiin') {
+        layout = KB_CHEONJIIN;
+      } else {
+        layout = isShift ? KB_KO_SHIFT : KB_KO;
+      }
+      const guideKey = getGuideKeyForBasic();
+
+      virtualKeyboard.innerHTML = '';
+
+      layout.forEach((row) => {
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'flex items-center justify-center gap-1';
+
+        row.forEach((key) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          let label = key;
+          let extraClass = 'flex-1';
+          const isCjMode = (currentKbType === 'cheonjiin' && !isSymbolMode);
+
+          if (isCjMode) {
+            extraClass = 'flex-1 h-[54px] text-lg relative';
+          }
+
+          if (key === 'SHIFT') {
+            label = '⇧';
+            extraClass = 'w-12 flex-none kb-key-func' + (isShift ? ' kb-key-active' : '');
+          } else if (key === 'BACK') {
+            label = '⌫';
+            extraClass = (isCjMode ? 'flex-1 h-[54px] relative' : 'w-12 flex-none') + ' kb-key-func';
+          } else if (key === 'SYM') {
+            label = isCjMode ? '!#1' : '?!#';
+            extraClass = (isCjMode ? 'w-[12%] flex-none h-[54px] text-xs font-extrabold' : 'w-16 flex-none') + ' kb-key-func';
+          } else if (key === 'KO_EN') {
+            label = '한/영';
+            extraClass = 'w-[12%] flex-none h-[54px] text-[11px] font-extrabold leading-tight kb-key-func';
+          } else if (key === 'HANJA') {
+            label = '한자';
+            extraClass = 'flex-1 h-[54px] text-sm font-extrabold kb-key-func';
+          } else if (key === 'SYM2') {
+            label = '기호';
+            extraClass = 'w-12 flex-none kb-key-func text-xs';
+          } else if (key === 'KO') {
+            label = '한글';
+            extraClass = 'w-16 flex-none kb-key-func text-sm';
+          } else if (key === 'SPACE') {
+            label = isCjMode ? '␣' : '띄어쓰기';
+            extraClass = (isCjMode ? 'flex-1 h-[54px] text-xl kb-key-func' : 'flex-1 text-base text-slate-600');
+          } else if (key === 'ENTER') {
+            if (isCjMode) {
+              extraClass = 'flex-1 h-[54px] kb-key-func';
+            } else {
+              label = '완료';
+              extraClass = 'w-20 flex-none text-base kb-key-func bg-indigo-600 text-white';
+            }
+          } else if (key === '.,?!' && isCjMode) {
+            label = '.,?!';
+            extraClass = 'flex-1 h-[54px] text-lg font-extrabold kb-key-func';
+          }
+
+          const isGuided = (guideKey && key === guideKey);
+          btn.className = `kb-key ${extraClass} ${isGuided ? 'kb-key-guide' : ''}`;
+
+          // 천지인 키 우측 상단 숫자(1~9, 0) 표시 및 돋보기 테두리 SVG
+          if (isCjMode && key === 'ENTER') {
+            btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><line x1="20" y1="20" x2="16.2" y2="16.2"></line></svg>`;
+          } else if (isCjMode && CJ_NUM_LABELS[key]) {
+            btn.innerHTML = `<span class="absolute top-1 right-1.5 text-[10px] font-bold text-slate-400 leading-none">${CJ_NUM_LABELS[key]}</span><span>${label}</span>`;
+          } else {
+            btn.textContent = label;
+          }
+
+          // 터치 반응 속도를 위해 click 이벤트 처리
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            handleKeyPress(key);
+          });
+
+          rowDiv.appendChild(btn);
+        });
+
+        virtualKeyboard.appendChild(rowDiv);
+      });
+    }
+
+    /**
+     * 자판 키 입력 처리
+     */
+    function handleKeyPress(key) {
+      if (isTransitioning) return;
+
+      if (key === 'SHIFT') {
+        isShift = !isShift;
+        renderKeyboard();
+        return;
+      }
+      if (key === 'SYM') {
+        isSymbolMode = true;
+        isShift = false;
+        lastCjKey = null;
+        renderKeyboard();
+        return;
+      }
+      if (key === 'KO') {
+        isSymbolMode = false;
+        isShift = false;
+        lastCjKey = null;
+        renderKeyboard();
+        return;
+      }
+      if (key === 'SYM2') {
+        return;
+      }
+      if (key === 'KO_EN' || key === 'HANJA') {
+        lastCjKey = null;
+        return;
+      }
+      if (key === 'BACK') {
+        inputBuffer.pop();
+        lastCjKey = null;
+        updateTypingUI();
+        renderKeyboard();
+        return;
+      }
+      if (key === 'ENTER') {
+        goToNextQuestion(true);
+        return;
+      }
+
+      if (!startTime) startTime = Date.now();
+
+      if (key === 'SPACE') {
+        inputBuffer.push(' ');
+        lastCjKey = null;
+      } else if (currentKbType === 'cheonjiin' && !isSymbolMode) {
+        const now = Date.now();
+        if (CJ_CYCLE[key]) {
+          // 천지인 자음/기호 순환 입력
+          const seq = CJ_CYCLE[key];
+          if (lastCjKey === key && (now - lastCjTime) < 1200 && inputBuffer.length > 0) {
+            const prevChar = inputBuffer[inputBuffer.length - 1];
+            const idx = seq.indexOf(prevChar);
+            if (idx !== -1) {
+              inputBuffer[inputBuffer.length - 1] = seq[(idx + 1) % seq.length];
+            } else {
+              inputBuffer.push(seq[0]);
+            }
+          } else {
+            inputBuffer.push(seq[0]);
+          }
+          lastCjKey = key;
+          lastCjTime = now;
+        } else if (key === 'ㅣ' || key === '·' || key === 'ㅡ') {
+          // 천지인 모음 조합 (ㅣ · ㅡ)
+          const last = inputBuffer.length > 0 ? inputBuffer[inputBuffer.length - 1] : '';
+          const combined = CJ_VOWEL_COMBINE[last + key];
+          if (combined) {
+            inputBuffer[inputBuffer.length - 1] = combined;
+          } else {
+            inputBuffer.push(key);
+          }
+          lastCjKey = null;
+          lastCjTime = now;
+        }
+      } else {
+        inputBuffer.push(key);
+        // 쌍자음 등을 한 번 누르면 스마트폰처럼 자동으로 Shift 해제
+        if (isShift) isShift = false;
+      }
+
+      updateTypingUI();
+      renderKeyboard();
+
+      // 정답 일치 확인
+      const target = questionList[currentIndex] || '';
+      const composed = composeHangul(inputBuffer);
+      if (composed === target) {
+        isTransitioning = true;
+        setTimeout(() => {
+          isTransitioning = false;
+          goToNextQuestion(true);
+        }, 250);
+      }
+    }
+
+    /**
+     * 제시문, 입력창, 점수판 업데이트
+     */
+    function updateTypingUI() {
+      const target = questionList[currentIndex] || '';
+      const composed = composeHangul(inputBuffer);
+
+      // 제시문 글자별 색상 표시
+      let html = '';
+      for (let i = 0; i < target.length; i++) {
+        const tc = target[i];
+        const dc = tc === ' ' ? '&nbsp;' : tc;
+        if (i < composed.length) {
+          html += composed[i] === tc
+            ? `<span class="char-correct">${dc}</span>`
+            : `<span class="char-wrong">${dc}</span>`;
+        } else if (i === composed.length) {
+          html += `<span class="char-current">${dc}</span>`;
+        } else {
+          html += `<span class="char-pending">${dc}</span>`;
+        }
+      }
+      targetDisplay.innerHTML = html;
+
+      // 입력 확인창 표시
+      if (composed.length === 0) {
+        inputDisplay.innerHTML = `<span class="text-slate-300 text-lg font-semibold">아래 자판을 눌러 입력하세요</span>`;
+      } else {
+        inputDisplay.textContent = composed;
+      }
+
+      // 1단계 안내 배지 문구 실시간 업데이트
+      if (currentMode === 'basic') {
+        guideBadge.textContent = getBasicGuideText();
+      }
+
+      // 진행 바
+      statProgress.textContent = `${currentIndex + 1}/${questionList.length}`;
+      progressBar.style.width = `${(currentIndex / questionList.length) * 100}%`;
+
+      // 실시간 속도/정확도
+      const { cpm, acc } = calculateMetrics(composed);
+      statCpm.textContent = Math.max(0, Math.round(cpm));
+      statAcc.textContent = `${Math.min(100, Math.max(0, Math.round(acc)))}%`;
+    }
+
+    function calculateMetrics(composed) {
+      if (!startTime) return { cpm: 0, acc: 100 };
+      const elapsedMin = (Date.now() - startTime) / 60000;
+      const target = questionList[currentIndex] || '';
+
+      let currCorrect = 0;
+      for (let i = 0; i < Math.min(composed.length, target.length); i++) {
+        if (composed[i] === target[i]) currCorrect++;
+      }
+
+      const sumTyped = totalTypedCount + composed.length;
+      const sumCorrect = totalCorrectCount + currCorrect;
+      const cpm = elapsedMin > 0.01 ? (sumCorrect * 2.3) / elapsedMin : 0;
+      const acc = sumTyped > 0 ? (sumCorrect / sumTyped) * 100 : 100;
+      return { cpm, acc };
+    }
+
+    function startSession() {
+      const pool = PRACTICE_DATA[currentMode];
+      questionList = shuffleArray(pool).slice(0, QUESTIONS_PER_SESSION);
+      currentIndex = 0;
+      inputBuffer = [];
+      isShift = false;
+      isSymbolMode = false;
+      startTime = null;
+      totalTypedCount = 0;
+      totalCorrectCount = 0;
+      isTransitioning = false;
+
+      if (currentMode === 'basic') {
+        guideBadge.textContent = '노란색 자판을 누르세요';
+      } else if (currentMode === 'word') {
+        guideBadge.textContent = '낱말을 보고 따라 치세요';
+      } else {
+        guideBadge.textContent = '문장을 보고 따라 치세요';
+      }
+
+      resultModal.classList.add('hidden');
+      resultModal.classList.remove('flex');
+
+      applyFontSize(currentMode === 'sentence' ? 24 : currentMode === 'word' ? 32 : 46);
+      updateTypingUI();
+      renderKeyboard();
+    }
+
+    function goToNextQuestion(recordTyped) {
+      if (recordTyped) {
+        const target = questionList[currentIndex] || '';
+        const composed = composeHangul(inputBuffer);
+        totalTypedCount += composed.length;
+        for (let i = 0; i < Math.min(composed.length, target.length); i++) {
+          if (composed[i] === target[i]) totalCorrectCount++;
+        }
+      }
+
+      if (currentIndex + 1 >= questionList.length) {
+        progressBar.style.width = '100%';
+        const { cpm, acc } = calculateMetrics('');
+        finalCpm.textContent = Math.round(cpm);
+        finalAcc.textContent = `${Math.round(acc)}%`;
+        resultModal.classList.remove('hidden');
+        resultModal.classList.add('flex');
+        return;
+      }
+
+      currentIndex++;
+      inputBuffer = [];
+      isShift = false;
+      isSymbolMode = false;
+      lastCjKey = null;
+      updateTypingUI();
+      renderKeyboard();
+    }
+
+    function applyFontSize(size) {
+      currentFontSize = Math.min(54, Math.max(20, size));
+      targetDisplay.style.fontSize = `${currentFontSize}px`;
+      inputDisplay.style.fontSize = `${Math.min(34, currentFontSize)}px`;
+    }
+
+    // --- 이벤트 등록 ---
+    kbTypeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentKbType = btn.dataset.kb;
+        isSymbolMode = false;
+        isShift = false;
+        lastCjKey = null;
+        kbTypeButtons.forEach((b) => {
+          if (b === btn) {
+            b.className = 'kb-type-btn py-1.5 px-2 rounded-lg text-xs font-extrabold transition bg-slate-800 text-white shadow-sm';
+          } else {
+            b.className = 'kb-type-btn py-1.5 px-2 rounded-lg text-xs font-extrabold transition bg-white text-slate-600 border border-slate-200';
+          }
+        });
+        updateTypingUI();
+        renderKeyboard();
+      });
+    });
+
+    modeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentMode = btn.dataset.mode;
+        modeButtons.forEach((b) => {
+          if (b === btn) {
+            b.className = 'mode-btn py-2 px-1 rounded-xl font-extrabold text-xs sm:text-sm transition border-2 bg-indigo-600 text-white border-indigo-600 leading-tight';
+            const span = b.querySelector('span');
+            if (span) span.className = 'text-[11px] font-semibold opacity-95';
+          } else {
+            b.className = 'mode-btn py-2 px-1 rounded-xl font-extrabold text-xs sm:text-sm transition border-2 bg-slate-50 text-slate-700 border-slate-200 leading-tight';
+            const span = b.querySelector('span');
+            if (span) span.className = 'text-[11px] font-semibold text-slate-500';
+          }
+        });
+        startSession();
+      });
+    });
+
+    skipBtn.addEventListener('click', () => goToNextQuestion(false));
+    resetBtn.addEventListener('click', () => startSession());
+    modalRestartBtn.addEventListener('click', () => startSession());
+    fontUpBtn.addEventListener('click', () => applyFontSize(currentFontSize + 4));
+    fontDownBtn.addEventListener('click', () => applyFontSize(currentFontSize - 4));
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateClock();
+      setInterval(updateClock, 30000);
+      startSession();
+    });
+  </script>
+</body>
+</html>
